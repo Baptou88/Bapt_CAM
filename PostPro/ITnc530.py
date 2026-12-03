@@ -1,4 +1,5 @@
 import math
+import re
 from BasePostPro import BasePostPro
 
 from utils.formatFloat import format_float
@@ -22,7 +23,8 @@ class PostPro(BasePostPro):
         return header
 
     def writeFooter(self):
-        footer = "M30\n"
+        footer = "CALL PGM TNC:/FIN.h"
+        footer += "M30\n"
         footer += "END PGM ITNC530 MM\n"
 
         return footer
@@ -32,12 +34,13 @@ class PostPro(BasePostPro):
 
     def blockForm(self, stock):
         bb = stock.Shape.BoundBox
-        blk = f"BLK FORM 01 X{bb.XMin:+.3f} Y{bb.YMin:+.3f} Z{bb.ZMin:+.3f}\n"
-        blk += f"BLK FORM 02 X{bb.XMax:+.3f} Y{bb.YMax:+.3f} Z{bb.ZMax:+.3f}\n"
+        blk = f"BLK FORM 0.1 Z X{bb.XMin:+.3f} Y{bb.YMin:+.3f} Z{bb.ZMin:+.3f}\n"
+        blk += f"BLK FORM 0.2 X{bb.XMax:+.3f} Y{bb.YMax:+.3f} Z{bb.ZMax:+.3f}\n"
         return blk
 
     def transformGCode(self, gcode):
         current_pos = {'X': 0.0, 'Y': 0.0, 'Z': 0.0}
+        rapid = False
         lines = gcode.split('\n')
         retour = []
 
@@ -76,7 +79,10 @@ class PostPro(BasePostPro):
                 new_line = new_line.replace('G42', '')
                 new_line += ' RR'
 
+            
             if 'F' in new_line:
+                if rapid == True:
+                    raise Exception('G0 can\'t be programmed with feed')
                 parts = new_line.split('F')
                 # remove feed from line
                 new_line = parts[0]
@@ -88,12 +94,14 @@ class PostPro(BasePostPro):
                 if ';' in new_line:
                     semicolon_index = new_line.index(';')
                     new_line = new_line[:semicolon_index] + ' FMAX ' + new_line[semicolon_index:]
+                else:
+                    new_line = new_line + " FMAX"
 
             return 'L ' + new_line
 
         def circular_move(line: str, clockwise: bool = True):
-            current_move = 'DR-' if clockwise else 'DR+'
-            cc_pos = {'X': None, 'Y': None, 'Z': None, 'R': None}
+            current_move = 'R-' if clockwise else 'R+'
+            cc_pos = {'X': None, 'Y': None, 'Z': None}
 
             for axis in ['I', 'J', 'K']:
                 if axis in line:
@@ -112,19 +120,11 @@ class PostPro(BasePostPro):
                             cc_pos['Y'] = current_pos['Y'] + float(coord_str)
                         elif axis == 'K':
                             cc_pos['Z'] = current_pos['Z'] + float(coord_str)
-                        elif axis == 'R':
-                            cc_pos['R'] = float(coord_str)
-            if any(axis in line for axis in ['I', 'J', 'K']) and cc_pos['R'] is None:
-                pass  # At least one of I, J, K is present, cc_pos has been updated accordingly
-                new_line = "CC "
-                for axis in cc_pos:
-                    if cc_pos[axis] is not None:
-                        new_line += f"{axis}{cc_pos[axis]:+.3f} "
-                new_line += "\nC "
-            elif cc_pos['R'] is not None:
-                new_line = "CR "
-            else:
-                raise ValueError("Invalid circular move: missing I, J, K or R")
+            new_line = "CC "
+            for axis in cc_pos:
+                if cc_pos[axis] is not None:
+                    new_line += f"{axis}{cc_pos[axis]:+.3f} "
+            new_line += "\nC "
             for axis in ['X', 'Y', 'Z']:
                 if axis in line:
                     parts = line.split(axis)
@@ -153,34 +153,39 @@ class PostPro(BasePostPro):
             return new_line
 
         for i in range(len(lines)):
-            if lines[i].startswith('(') and lines[i].endswith(')'):
-                lines[i] = lines[i][1:-1]  # Remove parentheses
-                lines[i] = self.writeComment(lines[i])
-            elif lines[i].startswith(('G0', 'G00')):
-                lines[i] = linear_move(lines[i], rapid=True)
-            elif lines[i].startswith(('G1', 'G01')):
-                lines[i] = linear_move(lines[i], rapid=False)
-            elif lines[i].startswith(('G2', 'G02')):
-                lines[i] = circular_move(lines[i], clockwise=True)
-            elif lines[i].startswith(('G3', 'G03')):
-                lines[i] = circular_move(lines[i], clockwise=False)
-            elif lines[i].startswith(('X', 'Y', 'Z')):
-                lines[i] = linear_move(lines[i], rapid=None)
+            line = lines[i]
+            if line.startswith('N'):
+                line = re.sub(r'N\d+\s?','',line)
+            if line.startswith('(') and line.endswith(')'):
+                line = line[1:-1]  # Remove parentheses
+                line = self.writeComment(line)
+            elif line.startswith(('G0', 'G00')):
+                rapid = True
+                line = linear_move(line, rapid=True)
+            elif line.startswith(('G1', 'G01')):
+                rapid = False
+                line = linear_move(line, rapid=False)
+            elif line.startswith(('G2', 'G02')):
+                line = circular_move(line, clockwise=True)
+            elif line.startswith(('G3', 'G03')):
+                line = circular_move(line, clockwise=False)
+            elif line.startswith(('X', 'Y', 'Z')):
+                line = linear_move(line, rapid=rapid)
 
-            elif lines[i].endswith(':'):
+            elif line.endswith(':'):
                 label_name = lines[i][:-1].strip()
                 if label_name.endswith("_FIN"):
-                    lines[i] = "LBL 0"
+                    line = "LBL 0"
                     continue
                 if label_name in self.labels:
                     raise ValueError(f"Duplicate label found: {label_name} ")
                 self.lastLabelInt += 1
                 self.labels[label_name] = (i, self.lastLabelInt)
                 if not self.useLabel:
-                    lines[i] = ''  # Remove the label line if not using labels
+                    line = ''  # Remove the label line if not using labels
                 else:
-                    lines[i] = f"LBL {self.lastLabelInt}"
-            elif lines[i].startswith('REPEAT'):
+                    line = f"LBL {self.lastLabelInt}"
+            elif line.startswith('REPEAT'):
                 # example: REPEAT LabelStart LabelEnd P=1
                 a = lines[i].split()
                 if len(a) >= 4 and a[0] == 'REPEAT':
