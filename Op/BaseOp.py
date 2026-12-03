@@ -920,7 +920,7 @@ class baseOpViewProviderProxy:
                 while done > final_Z:
                     done = done - prisePasse
                     if done < final_Z:
-                        prisePasse = final_Z
+                        done = final_Z
                     a = list(new[0:2])
                     a.append(done)
                     new = tuple(a)

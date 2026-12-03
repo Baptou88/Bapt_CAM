@@ -14,6 +14,9 @@ class PostPro(BasePostPro.BasePostPro):
     def writeHeader(self):
         return ""
 
+    def writeFooter(selff):
+        return f"M9\nM5\nCALL \"FIN.SPF\"\nM30"
+
     def coolantModeToCode(self, mode):
         if mode == "Off":
             return "9"
@@ -48,7 +51,7 @@ class PostPro(BasePostPro.BasePostPro):
     def toolChange(self, tool, cam_project):
         tool_name = getattr(tool, 'Label', None)
         spindle = getattr(tool, 'Speed', None).getValueAs("mm/min")  # FIXME Speed
-        return f"\nSUPA Z-1\nT=\"{tool_name}\" D1\nM6\nS{format_float(spindle, 0)} M3\n"
+        return f"\nPOSAX(001,,0,0,0)\nT=\"{tool_name}\" D1\nM6\nS{format_float(spindle, 0)} M3\n"
 
     def G81(self, obj):
         geom = obj.DrillGeometry

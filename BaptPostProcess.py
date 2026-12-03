@@ -222,11 +222,13 @@ def postprocess_gcode():
         App.Console.PrintError("Aucun document actif !\n")
         return
     # Chercher le projet CAM principal
+    # TODO find the active cam project
     cam_project = None
-    for obj in doc.Objects:
-        if hasattr(obj, 'Proxy') and hasattr(obj.Proxy, 'Type') and isinstance(obj.Proxy, CamProject):
-            cam_project = obj
-            break
+    # for obj in doc.Objects:
+    #     if hasattr(obj, 'Proxy') and hasattr(obj.Proxy, 'Type') and isinstance(obj.Proxy, CamProject):
+    #         cam_project = obj
+    #         break
+    cam_project = BaptUtils.getActiveCamProject()
     if not cam_project:
         App.Console.PrintError("Aucun projet CAM trouvé !\n")
         return
