@@ -56,7 +56,7 @@ class PostPro(BasePostPro.BasePostPro):
         if geom and hasattr(geom, 'DrillPositions'):
             points = geom.DrillPositions
 
-        safe_z = getattr(obj, 'SafeHeight', 5.0).Value
+        safe_z = getattr(obj, 'SecurePlane', 5.0).Value
         final_z = getattr(obj, 'FinalDepth', -5.0).Value
         dwell = getattr(obj, 'DwellTime', 0.0)
         coolant = getattr(obj, 'CoolantMode', False)
@@ -82,7 +82,7 @@ class PostPro(BasePostPro.BasePostPro):
         if geom and hasattr(geom, 'DrillPositions'):
             points = geom.DrillPositions
 
-        safe_z = getattr(obj, 'SafeHeight', 5.0).Value
+        safe_z = getattr(obj, 'SecurePlane', 5.0).Value
         final_z = getattr(obj, 'FinalDepth', -5.0).Value
         dwell = getattr(obj, 'DwellTime', 0.0)
         coolant = getattr(obj, 'CoolantMode', False)
@@ -98,7 +98,7 @@ class PostPro(BasePostPro.BasePostPro):
         for pt in points:
             if z0 is None or z0 != pt.z:
                 z0 = pt.z
-                gcode_lines += (f"MCALL CYCLE83({z0 + planDeRetrait},{z0},{DistSecurite},{final_z},,,{peckDepth},{peckDepth},0,0,100,1,0,0,,,{dwell},0,1,11111112)\n")
+                gcode_lines += (f"MCALL CYCLE83({z0 + planDeRetrait},{z0},{DistSecurite},{final_z},,,{peckDepth},{peckDepth},0,0,100,1,0,0,,{dwell},0,0,1,11111112)\n")
             gcode_lines += (f"G0 X{pt.x:.3f} Y{pt.y:.3f} \n")
         gcode_lines += "MCALL\n"
         return gcode_lines
@@ -109,7 +109,7 @@ class PostPro(BasePostPro.BasePostPro):
         if geom and hasattr(geom, 'DrillPositions'):
             points = geom.DrillPositions
 
-        safe_z = getattr(obj, 'SafeHeight', 5.0).Value
+        safe_z = getattr(obj, 'SecurePlane', 5.0).Value
         final_z = getattr(obj, 'FinalDepth', -5.0).Value
         coolant = getattr(obj, 'CoolantMode', False)
         planDeRetrait = safe_z

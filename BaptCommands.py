@@ -387,9 +387,9 @@ class CreateDrillOperationCommand:
 
         # Créer l'objet avec le bon type pour avoir une Shape
         obj = doc.addObject("Part::FeaturePython", "DrillOperation")
-
+        camProject = BaptUtilities.find_cam_project(drill_geometry)
         # Ajouter la fonctionnalité
-        DrillOp.DrillOperation(obj)
+        DrillOp.DrillOperation(obj, camProject)
 
         # Définir le nom de la géométrie de perçage associée (au lieu d'un lien direct)
         obj.DrillGeometry = drill_geometry

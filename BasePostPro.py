@@ -80,7 +80,7 @@ class BasePostPro:
         if geom and hasattr(geom, 'DrillPositions'):
             points = geom.DrillPositions
 
-        safe_z = getattr(obj, 'SafeHeight').Value
+        safe_z = getattr(obj, 'SecurePlane').Value
         gcode_lines = []
         gcode_lines.append(f"G81 R{safe_z} Z{obj.FinalDepth.Value} F{obj.FeedRate.Value}")
         for pt in points:
@@ -95,7 +95,7 @@ class BasePostPro:
         if geom and hasattr(geom, 'DrillPositions'):
             points = geom.DrillPositions
 
-        safe_z = getattr(obj, 'SafeHeight').Value
+        safe_z = getattr(obj, 'SecurePlane').Value
         gcode_lines = []
         gcode_lines.append(f"G83 R{safe_z} Z{obj.FinalDepth.Value} Q{obj.PeckDepth.Value} F{obj.FeedRate.Value}")
         for pt in points:
@@ -109,7 +109,7 @@ class BasePostPro:
         if geom and hasattr(geom, 'DrillPositions'):
             points = geom.DrillPositions
 
-        safe_z = getattr(obj, 'SafeHeight').Value
+        safe_z = getattr(obj, 'SecurePlane').Value
         spindle = getattr(obj, 'SpindleSpeed', None)
         gcode_lines = []
         gcode_lines.append(f"S{spindle} M3")

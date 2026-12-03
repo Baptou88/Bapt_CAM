@@ -32,8 +32,8 @@ class PostPro(BasePostPro):
 
     def blockForm(self, stock):
         bb = stock.Shape.BoundBox
-        blk = f"BLK FORM 01 X{bb.XMin:+.3f} Y{bb.YMin:+.3f} Z{bb.ZMin:+.3f}\n"
-        blk += f"BLK FORM 02 X{bb.XMax:+.3f} Y{bb.YMax:+.3f} Z{bb.ZMax:+.3f}\n"
+        blk = f"BLK FORM 0.1 Z X{bb.XMin:+.3f} Y{bb.YMin:+.3f} Z{bb.ZMin:+.3f}\n"
+        blk += f"BLK FORM 0.2 X{bb.XMax:+.3f} Y{bb.YMax:+.3f} Z{bb.ZMax:+.3f}\n"
         return blk
 
     def transformGCode(self, gcode):
@@ -77,6 +77,8 @@ class PostPro(BasePostPro):
                 new_line += ' RR'
 
             if 'F' in new_line:
+                if rapid is not None and rapid:
+                    raise ValueError("Rapid move should not have a feed rate")
                 parts = new_line.split('F')
                 # remove feed from line
                 new_line = parts[0]
@@ -88,6 +90,8 @@ class PostPro(BasePostPro):
                 if ';' in new_line:
                     semicolon_index = new_line.index(';')
                     new_line = new_line[:semicolon_index] + ' FMAX ' + new_line[semicolon_index:]
+                else:
+                    new_line += ' FMAX'
 
             return 'L ' + new_line
 
@@ -219,7 +223,7 @@ class PostPro(BasePostPro):
         points = []
         if geom and hasattr(geom, 'DrillPositions'):
             points = geom.DrillPositions
-        safe_z = getattr(obj, 'SafeHeight', 5.0).Value
+        safe_z = getattr(obj, 'SecurePlane', 5.0).Value
         final_z = getattr(obj, 'FinalDepth', -5.0).Value
         Feed = getattr(obj.tool, 'Feed', None).Value
 
@@ -243,7 +247,7 @@ class PostPro(BasePostPro):
         points = []
         if geom and hasattr(geom, 'DrillPositions'):
             points = geom.DrillPositions
-        safe_z = getattr(obj, 'SafeHeight', 5.0).Value
+        safe_z = getattr(obj, 'SecurePlane', 5.0).Value
         final_z = getattr(obj, 'FinalDepth', -5.0).Value
         Feed = getattr(obj.tool, 'Feed', None).Value
 

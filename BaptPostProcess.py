@@ -138,7 +138,7 @@ def generate_gcode_for_ops(ops, cam_project=None, Postpro=BasePostPro):
         elif isinstance(obj.Proxy, DrillOp.DrillOperation):
 
             feed = getattr(obj, 'FeedRate', None).Value
-            safe_z = getattr(obj, 'SafeHeight').Value
+            safe_z = getattr(obj, 'SecurePlane').Value
             final_z = getattr(obj, 'FinalDepth', -5.0).Value
             cycle = getattr(obj, 'CycleType', "Simple")
 

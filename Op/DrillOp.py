@@ -20,9 +20,9 @@ cycleType = ["Simple", "Peck", "DeepHole", "Tapping", "Boring", "Reaming", "Cont
 class DrillOperation(baseOp):
     """Classe représentant une opération d'usinage de perçage"""
 
-    def __init__(self, obj):
+    def __init__(self, obj, cam_proj=None):
         """Ajoute les propriétés"""
-        super().__init__(obj)
+        super().__init__(obj, cam_proj)
 
         self.Type = "DrillOperation"
 
@@ -62,11 +62,6 @@ class DrillOperation(baseOp):
             obj.addProperty("App::PropertyFloat", "DwellTime", "Boring", "Dwell time at bottom in seconds")
             obj.DwellTime = 0.5  # 0.5s par défaut
 
-        # Paramètres de sécurité
-        if not hasattr(obj, "SafeHeight"):
-            obj.addProperty("App::PropertyLength", "SafeHeight", "Safety", "Safe height for rapid moves")
-            obj.SafeHeight = 2  # 10mm par défaut
-
         # Paramètres de profondeur — PropertyDistance accepte les valeurs négatives
         if not hasattr(obj, "FinalDepth"):
             obj.addProperty("App::PropertyDistance", "FinalDepth", "Depth", "Final depth of drilling")
@@ -97,6 +92,7 @@ class DrillOperation(baseOp):
             obj.Ap = 0.5
 
         super().installToolProp(obj)
+        super().installSecurePlane(obj)
         obj.Proxy = self
 
     def onChanged(self, obj, prop):
@@ -113,7 +109,7 @@ class DrillOperation(baseOp):
 
         elif prop == "DrillGeometry":
             self.updateFromGeometry(obj)
-        elif prop in ["SafeHeight", "FinalDepth", "Diam", "Ap", "PeckDepth", "Retract", "ThreadPitch", "DwellTime"]:
+        elif prop in ["SecurePlane", "FinalDepth", "Diam", "Ap", "PeckDepth", "RetractPlane", "ThreadPitch", "DwellTime"]:
             self.execute(obj)
 
     def updateVisibleProperties(self, obj):
@@ -204,16 +200,17 @@ class DrillOperation(baseOp):
         gcodeWriter = GcodeWriter()
         if len(positions) > 0:
             p0 = positions[0]
-            safe_z_0 = p0.z + obj.SafeHeight.Value
+            safe_z_0 = p0.z + obj.SecurePlane.Value
+            retract_z = obj.RetractPlane.Value
 
             gcodeWriter.linearMove({'X': p0.x, 'Y': p0.y}, rapid=True)
-            gcodeWriter.linearMove({'Z': safe_z_0}, rapid=True)
+            gcodeWriter.linearMove({'Z': retract_z}, rapid=True)
 
             if obj.CycleType == "Simple":
-                gcodeWriter.raw(f"G81 Z{obj.FinalDepth.Value} R{safe_z_0} F{feed}")  # FIXME
+                gcodeWriter.raw(f"G81 G98 Z{obj.FinalDepth.Value} R{safe_z_0} F{feed}")  # FIXME
 
             elif obj.CycleType == "Peck":
-                gcodeWriter.raw(f"G83 Z{obj.FinalDepth.Value} R{safe_z_0} Q{obj.PeckDepth.Value} F{feed}")  # FIXME
+                gcodeWriter.raw(f"G83 G98 Z{obj.FinalDepth.Value} R{safe_z_0} Q{obj.PeckDepth.Value} F{feed}")  # FIXME
 
             elif obj.CycleType == "DeepHole":
                 tool_diameter = float(obj.Tool.Radius.Value * 2)
@@ -225,7 +222,7 @@ class DrillOperation(baseOp):
                     final_depth=final_depth,
                     tool_diameter=tool_diameter,
                     max_peck=float(obj.PeckDepth.Value),
-                    retract=float(obj.Retract.Value),
+                    retract=float(obj.RetractPlane.Value),
                     safe_height=approach_z,
                     spindle_rpm=int(float(obj.SpindleSpeed.getValueAs("mm/min"))),  # FIXME Spindle
                     feed=float(feed),
@@ -250,6 +247,7 @@ class DrillOperation(baseOp):
                 prisePasse = (profTotale / nbTour) / 2
 
                 gcodeWriter.addLabel(obj.Label)
+                gcodeWriter.linearMove({'Z': safe_z_0}, rapid=True)
                 gcodeWriter.raw("G91")
                 gcodeWriter.linearMove({'X': r}, feed=feed)  # TODO add feed
                 for _ in range(nbTour):
@@ -261,13 +259,14 @@ class DrillOperation(baseOp):
                 gcodeWriter.linearMove({'X': -r}, feed=None)
                 gcodeWriter.linearMove({'Z': profTotale}, rapid=True)
                 gcodeWriter.raw("G90")
+                gcodeWriter.linearMove({'Z': obj.RetractPlane.Value}, rapid=True)
                 gcodeWriter.endLabel()
             else:
                 raise Exception(f"Unsupported Cycle Type : {obj.CycleType}")
 
             for i in range(1, len(positions)):
                 pt = positions[i]
-                gcodeWriter.linearMove({'X': pt.x, 'Y': pt.y, 'Z': pt.z + obj.SafeHeight.Value}, rapid=True)
+                gcodeWriter.linearMove({'X': pt.x, 'Y': pt.y, 'Z': pt.z + obj.RetractPlane.Value}, rapid=True)
                 if obj.CycleType == "Contournage" or obj.CycleType == "DeepHole":
                     gcodeWriter.raw(f"REPEAT {obj.Label} {obj.Label}_FIN P=1")
 
@@ -276,6 +275,10 @@ class DrillOperation(baseOp):
 
         obj.Gcode = "\n".join(gcodeWriter.lines)
         obj.TimeEstimate = gcodeWriter.time_estimate
+        obj.LastCoordinate = App.Vector(
+            gcodeWriter.current_position['X'],
+            gcodeWriter.current_position['Y'],
+            gcodeWriter.current_position['Z'])
 
         # # Créer un fil qui relie tous les trous
         # wires = []
@@ -283,7 +286,7 @@ class DrillOperation(baseOp):
         #     points = []
         #     for pos in positions:
         #         # Ajouter un point au-dessus de chaque trou avec la hauteur supplémentaire
-        #         elevated_pos = App.Vector(pos.x, pos.y, pos.z + obj.SafeHeight.Value)
+        #         elevated_pos = App.Vector(pos.x, pos.y, pos.z + obj.SecurePlane.Value)
         #         points.append(elevated_pos)
 
         #     # Créer une polyligne avec tous les points

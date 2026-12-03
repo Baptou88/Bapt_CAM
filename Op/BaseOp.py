@@ -478,7 +478,7 @@ class baseOpViewProviderProxy:
             return
 
         gcode_text = str(self.Object.Proxy.getGcode(self.Object) or "")
-        self.lines = [l.strip() for l in gcode_text.splitlines() if l.strip()]
+        self.lines = [line.strip() for line in gcode_text.splitlines() if line.strip()]
 
         def parse_xyz(line: str, prev, absinc_mode=absinc.G90):
             """helper to parse coords in a G-code line (X Y Z)"""
@@ -541,6 +541,9 @@ class baseOpViewProviderProxy:
 
         self.comp_mode = comp.G40  # default cutter compensation off
         self.absinc_mode = absinc.G90  # default absolute mode
+        self.return_mode = "G99"  # default return mode d'apres linuxcnc cela devrait etre G98
+        self.return_z = None  # store the current z value for return mode G98
+
         self.mem = memory()
         self.line = 0
         self.pending_chamfer = None  # Pour stocker le chanfrein en attente (distance CHF)
@@ -866,6 +869,34 @@ class baseOpViewProviderProxy:
         def executeCycle():
             new = self.cur
 
+            # 1. move to R if Z < R
+            if "R" in self.mem.current_cycle and "Z" in self.mem.current_cycle:
+                if self.cur[2] < self.mem.current_cycle["R"]:
+                    a = list(self.cur[0:2])
+                    a.append(self.mem.current_cycle["R"])
+                    new = tuple(a)
+                    append_segment(rapid_coords, rapid_idx, self.cur, new)
+                    self.cur = new
+            # 2.move to XY pos if specified in the cycle parameters
+            if "X" in self.mem.current_cycle or "Y" in self.mem.current_cycle:
+                a = list(new[0:2])
+                a[0] = self.mem.current_cycle["X"] if "X" in self.mem.current_cycle else a[0]
+                a[1] = self.mem.current_cycle["Y"] if "Y" in self.mem.current_cycle else a[1]
+                new = tuple(a)
+                append_segment(rapid_coords, rapid_idx, self.cur, new)
+                self.cur = new
+
+            # 3. move to retract position in rapid if specified in the cycle parameters
+            if "R" in self.mem.current_cycle:
+                a = list(new[0:2])
+                a.append(self.mem.current_cycle["Z"])
+                new = tuple(a)
+
+                append_segment(rapid_coords, rapid_idx, self.cur, new)
+                self.cur = new
+            else:
+                raise ValueError("Z position not specified in the cycle parameters")
+
             if self.mem.current_cycle["type"] == 81 or self.mem.current_cycle["type"] == 84:
 
                 a = list(new[0:2])
@@ -875,7 +906,8 @@ class baseOpViewProviderProxy:
                 append_segment(feed_coords, feed_idx, self.cur, new)
                 self.cur = new
                 a = list(new[0:2])
-                a.append(self.mem.current_cycle["R"])
+
+                a.append(self.mem.current_cycle["R"] if self.return_mode == "G99" else self.return_z)
                 new = tuple(a)
                 append_segment(rapid_coords, rapid_idx, self.cur, new)
                 self.cur = new
@@ -896,13 +928,13 @@ class baseOpViewProviderProxy:
                     append_segment(feed_coords, feed_idx, self.cur, new)
                     self.cur = new
                     a = list(new[0:2])
-                    a.append(self.mem.current_cycle["R"])
+                    a.append(self.mem.current_cycle["R"] if self.return_mode == "G99" else self.return_z)
                     new = tuple(a)
                     append_segment(rapid_coords, rapid_idx, self.cur, new)
                     self.cur = new
 
             else:
-                raise ValueError()
+                raise ValueError("Unsupported cycle type: " + str(self.mem.current_cycle["type"]))
 
         def interpretArg(arg: str):
             ''' arg : X+0 retourne ('X', 0)'''
@@ -1007,9 +1039,31 @@ class baseOpViewProviderProxy:
 
                 up = ln.upper()
 
+                # Remove line numbers (N codes) from the line
+                up = re.sub(r'^N\d+\s?', '', up)
+
                 # parse the line
                 # ex: 'G54 G0 X10 Y20 Z-5 F100' -> ['G54', 'G0', ['X',10, 'Y',20, 'Z-5', 'F100']
                 # tokens = ln.split()
+
+                if "G90" in up:
+                    self.absinc_mode = absinc.G90
+                if "G91" in up:
+                    self.absinc_mode = absinc.G91
+
+                if "G40" in up:
+                    self.comp_mode = comp.G40
+                if "G41" in up:
+                    self.comp_mode = comp.G41
+                if "G42" in up:
+                    self.comp_mode = comp.G42
+
+                if "G98" in up:
+                    self.return_mode = "G98"
+                    # store the actuel value of z
+                    self.return_z = self.cur[2]
+                if "G99" in up:
+                    self.return_mode = "G99"
 
                 # consider only movement commands G0/G00 and G1/G01
                 if up.startswith(("G0", "G00")):
@@ -1175,13 +1229,6 @@ class baseOpViewProviderProxy:
                         append_segment(feed_coords, feed_idx, self.cur, end)
                         self.cur = end
 
-                elif up.startswith("G40"):
-                    self.comp_mode = comp.G40
-                elif up.startswith("G41"):
-                    self.comp_mode = comp.G41
-                elif up.startswith("G42"):
-                    self.comp_mode = comp.G42
-
                 elif up.startswith("G80"):
                     self.mem.current_cycle = None
 
@@ -1217,7 +1264,7 @@ class baseOpViewProviderProxy:
                         if t.upper().startswith("Q"):
                             d["Q"] = float(t[1:])
                             if d["Q"] <= 0:
-                                raise ValueError()
+                                raise ValueError("Peck depth Q must be greater than 0")
                     self.mem.current_cycle = {"type": 83, "Z": d["Z"], "R": d["R"], "Q": d["Q"]}
                     executeCycle()
 
@@ -1242,11 +1289,6 @@ class baseOpViewProviderProxy:
                         self.cur = new
                     self.mem.current_cycle = {"type": 84, "Z": d["Z"], "R": d["R"]}
                     executeCycle()
-
-                elif up.startswith("G90"):
-                    self.absinc_mode = absinc.G90
-                elif up.startswith("G91"):
-                    self.absinc_mode = absinc.G91
 
                 elif up.startswith("M30"):
                     # program end
@@ -1348,12 +1390,10 @@ class baseOpViewProviderProxy:
                     value = float(up[up.index("=") + 1:])
                     # if not hasattr(fp, "R{}".format(number)):
                     #     App.Console.PrintMessage("Adding property R{} to object\n".format(number))
-                    try:
-                        # fp.addProperty("App::PropertyFloat", "R{}".format(number), "Gcode", "Variable R{}".format(number))
-                        # setattr(fp, "R{}".format(number), value)
-                        self.mem.variables["R{}".format(number)] = value
-                    except:
-                        pass
+
+                    # fp.addProperty("App::PropertyFloat", "R{}".format(number), "Gcode", "Variable R{}".format(number))
+                    # setattr(fp, "R{}".format(number), value)
+                    self.mem.variables["R{}".format(number)] = value
 
                     pass
 

@@ -236,8 +236,12 @@ class DrillOperationTaskPanel:
         depthParamsLayout.addRow(self.zRefLabel, self.zReference.getWidget())
 
         # Hauteur de sécurité
-        self.safeHeight = BQuantitySpinBox.BQuantitySpinBox(obj, "SafeHeight")
-        depthParamsLayout.addRow("Hauteur de sécurité:", self.safeHeight.getWidget())
+        self.SecurePlane = BQuantitySpinBox.BQuantitySpinBox(obj, "SecurePlane")
+        depthParamsLayout.addRow("Hauteur de sécurité:", self.SecurePlane.getWidget())
+
+        # hauteur de retrait
+        self.retractPlane = BQuantitySpinBox.BQuantitySpinBox(obj, "RetractPlane")
+        depthParamsLayout.addRow("Hauteur de retrait:", self.retractPlane.getWidget())
 
         depthParamsGroup.setLayout(depthParamsLayout)
         depthLayout.addWidget(depthParamsGroup)
@@ -260,7 +264,8 @@ class DrillOperationTaskPanel:
 
     def updateVisual(self):
         """Mise à jour visuelle des paramètres"""
-        self.obj.SafeHeight = self.safeHeight.value()
+
+        # self.obj.SecurePlane = self.SecurePlane.value()
         self.obj.FinalDepth = self.finalDepth.value()
 
     def geometryChanged(self, index):
@@ -382,9 +387,9 @@ class DrillOperationTaskPanel:
         # if hasattr(self.obj, "ZReference"):
         #     self.zReference.setValue(self.obj.ZReference.Value)
 
-        # if hasattr(self.obj, "SafeHeight"):
-        #     App.Console.PrintMessage(f'safe height: {self.obj.SafeHeight}\n')
-        #     self.safeHeight.setValue(self.obj.SafeHeight.Value)
+        # if hasattr(self.obj, "SecurePlane"):
+        #     App.Console.PrintMessage(f'secure plane: {self.obj.SecurePlane}\n')
+        #     self.SecurePlane.setValue(self.obj.SecurePlane.Value)
 
         # Mettre à jour l'affichage du mode de profondeur
         self.depthModeChanged(self.absoluteRadio.isChecked())
@@ -528,6 +533,7 @@ class DrillOperationTaskPanel:
             # sub = obj.getSubObject(element)
             if sub.Surface.TypeId == 'Part::GeomCylinder':
                 self.Diam.setValue(sub.Surface.Radius * 2)
+        self._click_observer.disable()
         self._click_observer = None
         self.selectFinalDepthButton.setEnabled(True)
         self.selectDiamButton.setEnabled(True)

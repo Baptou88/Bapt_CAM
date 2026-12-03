@@ -58,6 +58,7 @@ class cuttingConditionTaskPanel:
         if self.obj.Tool:
             self.obj.SpindleSpeed = self.obj.Tool.Speed
             self.obj.FeedRate = self.obj.Tool.Feed
+            self.obj.CoolantMode = self.obj.Tool.CoolantMode
             self.Speed.setValue(self.obj.Tool.Speed)
             self.Feed.setValue(self.obj.Tool.Feed)
             App.Console.PrintMessage(f'Using tool settings: Speed={self.obj.Tool.Speed}, Feed={self.obj.Tool.Feed}\n')
